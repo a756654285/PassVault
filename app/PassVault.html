@@ -765,22 +765,35 @@ function refreshGroups(){
   const changed = ordered.join("\u0001") !== groupOrder.join("\u0001");
   groupOrder = ordered;
   if(set.size && changed) saveGroupOrder();
-  // 分组 3D 立方体图标：按分组名稳定哈希分配配色，同组颜色永远一致
+  // 分组 3D 立方体图标：按显示顺序分配唯一配色（不再用哈希，避免不同分组撞色）
+  // 每个可见分组拿一个不同颜色；超出调色板数量时按顺序循环，仍尽量拉开相邻颜色
   const CUBE_PAL=[
-    ["#8affb9","#00ff66","#008a3f"], // 绿
-    ["#a5f3fc","#22d3ee","#0e7490"], // 青
-    ["#93c5fd","#3b82f6","#1e40af"], // 蓝
-    ["#d8b4fe","#a855f7","#6b21a8"], // 紫
-    ["#ffd39a","#ff9f43","#b45309"], // 橙
-    ["#ff9ec4","#ff5ca8","#be185d"], // 粉
-    ["#ffe9a8","#ffd166","#b67a09"]  // 金
+    ["#8affb9","#00ff66","#008a3f"], // 0 绿
+    ["#a5f3fc","#22d3ee","#0e7490"], // 1 青
+    ["#93c5fd","#3b82f6","#1e40af"], // 2 蓝
+    ["#d8b4fe","#a855f7","#6b21a8"], // 3 紫
+    ["#ffd39a","#ff9f43","#b45309"], // 4 橙
+    ["#ff9ec4","#ff5ca8","#be185d"], // 5 粉
+    ["#ffe9a8","#ffd166","#b67a09"], // 6 金
+    ["#ffb3b3","#ef4444","#991b1b"], // 7 红
+    ["#c4f48a","#84cc16","#3f6212"], // 8 青柠
+    ["#bae6fd","#38bdf8","#0369a1"], // 9 天蓝
+    ["#c7d2fe","#6366f1","#3730a3"], // 10 靛蓝
+    ["#fbcfe8","#ec4899","#9d174d"], // 11 品红
+    ["#fff3a8","#facc15","#a16207"], // 12 明黄
+    ["#a7f3d0","#10b981","#065f46"], // 13 翠绿
+    ["#bfdbfe","#2563eb","#1e3a8a"], // 14 宝蓝
+    ["#e8c9a0","#b45309","#78350f"], // 15 棕褐
+    ["#d7dee8","#64748b","#334155"], // 16 石板灰蓝
+    ["#ccfbf1","#2dd4bf","#0f766e"]  // 17 薄荷青
   ];
   const cubeSvg=p=>`<svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 4 L27 10.5 L16 17 L5 10.5 Z" fill="${p[0]}"/><path d="M5 10.5 L16 17 L16 29 L5 22.5 Z" fill="${p[1]}"/><path d="M27 10.5 L16 17 L16 29 L27 22.5 Z" fill="${p[2]}"/></svg>`;
+  // 建立 分组名 -> 唯一色序号 映射（按当前显示顺序）
+  const groupColorIdx={}; ordered.forEach((name,i)=>{ groupColorIdx[name]=i%CUBE_PAL.length; });
   const tab=(g,label,cnt,drag)=>{
     const tip = drag ? `筛选分组：${esc(label)}（${cnt} 条记录）· 按住拖动可调整顺序`
                      : "显示全部记录（固定在最左，不可拖动）";
-    let h=0; for(let i=0;i<g.length;i++) h=(h*31+g.charCodeAt(i))>>>0;
-    const pal = g ? CUBE_PAL[h%CUBE_PAL.length] : ["#ffffff","#cbd5e1","#5b6b7b"];
+    const pal = g ? CUBE_PAL[groupColorIdx[g]] : ["#ffffff","#cbd5e1","#5b6b7b"];
     return `<button type="button" class="gtab${activeGroup===g?" active":""}${drag?" can-drag":""}" data-group="${esc(g)}"${drag?' draggable="true"':''} title="${tip}">${drag?'<span class="handle">⠿</span>':''}<span class="gicon">${cubeSvg(pal)}</span>${esc(label)}<span class="cnt">${cnt}</span></button>`;
   };
   $("groupBar").innerHTML = tab("","全部分组",entries.length,false)
