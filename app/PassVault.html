@@ -374,7 +374,6 @@
     </div>
     <div class="actions">
       <button class="btn" id="addBtn">＋ 新增</button>
-      <button class="btn" id="saveBtn">💾 保存保险库</button>
       <button class="btn ghost" id="migrateBtn" title="导出 / 一键导入完整数据库，用于换电脑迁移">💽 数据库迁移</button>
       <button class="btn ghost" id="syncBtn" style="display:none">☁ 同步</button>
       <button class="btn ghost" id="updateBtn" title="检查并安装软件更新">⬆ 检查更新</button>
@@ -734,13 +733,6 @@ async function readBackupGroupOrder(data, pw){
     return m && Array.isArray(m.groupOrder) ? m.groupOrder.filter(g=>typeof g==="string" && g) : null;
   }catch(e){ return null; }
 }
-async function saveVault(){
-  if(!masterKey) return;
-  const payload = await buildPayload();
-  download(new Blob([JSON.stringify(payload,null,2)],{type:"application/json"}), "PassVault_保险库.vault");
-  dirty=false; updateStat(); toast("已保存加密保险库文件");
-}
-
 /* ============ 渲染 ============ */
 function updateStat(){
   $("statLine").textContent = `// 已解锁 · ${entries.length} 条记录`;
@@ -1286,7 +1278,6 @@ $("master").addEventListener("keydown", e=>{ if(e.key==="Enter") unlockOrCreate(
 $("openFileBtn").addEventListener("click", ()=>$("vaultFile").click());
 $("vaultFile").addEventListener("change", e=>{ if(e.target.files[0]) openVaultFile(e.target.files[0]); });
 $("addBtn").addEventListener("click", ()=>openEditor(null));
-$("saveBtn").addEventListener("click", saveVault);
 $("lockBtn").addEventListener("click", ()=>{ if(dirty && !confirm("有未保存修改，锁定后将丢失，确定？")) return; masterKey=null; masterPass=""; entries=[]; activeGroup=""; dirty=false; $("app").style.display="none"; $("unlock").style.display="flex"; $("master").value=""; });
 $("migrateBtn").addEventListener("click", openMigrateModal);
 
