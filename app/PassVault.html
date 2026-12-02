@@ -278,9 +278,115 @@
     .gtab,.gtab:hover,.gtab.active:hover,.gtab:active{transform:none;}
     .gtab:hover .gicon{transform:none;}
   }
+
+/* ===== 布局改版：左侧分组侧栏 + 右侧内容区 ===== */
+#app{max-width:1360px;}
+#app .topbar{gap:16px;}
+#app .topbar .brand{flex:0 0 auto;}
+#app .topbar .search{flex:1; min-width:160px; max-width:440px; position:relative;}
+#app .topbar .search input{width:100%; padding-left:34px; height:40px;}
+#app .topbar .search:before{content:"🔍"; position:absolute; left:11px; top:9px; opacity:.7;}
+#app .topbar .actions{flex:0 0 auto;}
+.mainlayout{display:flex; gap:16px; align-items:stretch; margin-top:16px;}
+.sidebar{
+  flex:0 0 202px; width:202px; align-self:flex-start; position:sticky; top:16px;
+  border:1px solid var(--line); border-radius:12px; padding:14px 10px;
+  background:linear-gradient(160deg,rgba(12,30,20,.93),rgba(6,18,12,.92));
+  box-shadow:inset 0 1px 0 rgba(0,255,102,.1), 0 10px 30px rgba(0,0,0,.4);
+}
+.side-title{color:var(--dim); font-size:11px; letter-spacing:2px; padding:0 10px 11px;}
+.sidebar .groupbar{display:flex; flex-direction:column; gap:7px; width:100%; margin:0; padding:0;}
+.sidebar .gtab{width:100%; justify-content:flex-start; text-align:left; padding:9px 10px; border-radius:9px; font-size:13px;}
+.sidebar .gtab .cnt{margin-left:auto;}
+.sidebar .gtab .handle{margin-right:2px;}
+.sidebar .gtab .gicon{width:16px; height:16px; flex-basis:16px;}
+.sidebar .gtab.drop-before{box-shadow:0 -3px 0 var(--cyan);}
+.sidebar .gtab.drop-after{box-shadow:0 3px 0 var(--cyan);}
+.content{
+  flex:1; min-width:0; border:1px solid var(--line); border-radius:12px; padding:16px 18px;
+  background:linear-gradient(160deg,rgba(10,26,17,.88),rgba(6,16,11,.9));
+  box-shadow:inset 0 1px 0 rgba(0,255,102,.07), 0 10px 30px rgba(0,0,0,.35);
+}
+.content-head{display:flex; align-items:center; gap:12px; font-size:13px; color:var(--green);
+  letter-spacing:1px; margin-bottom:14px; padding-bottom:10px; border-bottom:1px solid var(--line);}
+.content-head #dirtyTag{margin-left:auto;}
+@media (max-width:760px){
+  .mainlayout{flex-direction:column;}
+  .sidebar{flex:none; width:100%; position:static;}
+  .sidebar .groupbar{flex-direction:row; flex-wrap:wrap;}
+  .sidebar .gtab{width:auto;}
+}
+
+/* ===== 界面精修：质感 / 层次 / 留白（hover 不位移，防闪烁） ===== */
+/* 滚动条 */
+::-webkit-scrollbar{width:9px; height:9px;}
+::-webkit-scrollbar-track{background:rgba(0,0,0,.28); border-radius:8px;}
+::-webkit-scrollbar-thumb{background:linear-gradient(180deg,#1e7a48,#0d4027); border-radius:8px; border:1px solid #255a3b;}
+::-webkit-scrollbar-thumb:hover{background:linear-gradient(180deg,#28a05c,#126b39);}
+/* 顶栏细节 */
+#app .topbar{padding:15px 20px;}
+#app .topbar .logo{font-size:20px; letter-spacing:3px;}
+#app .topbar .meta{font-size:11.5px; color:#6f9c82;}
+#app .topbar .search input{height:42px; border-radius:9px;}
+#app .topbar .actions .btn{min-height:38px; border-radius:9px;}
+/* 侧栏标题 + 选中态 + 计数徽章 */
+.side-title{display:flex; align-items:center; gap:7px; letter-spacing:2.5px; color:#6f9c82;}
+.side-title:before{content:"▦"; color:var(--green); font-size:13px;}
+.sidebar .gtab .cnt{background:rgba(0,0,0,.26); border-radius:10px; padding:1px 7px; font-size:10px;}
+.sidebar .gtab.active .cnt{background:rgba(0,0,0,.16); color:#04160c;}
+.sidebar .gtab.active:before{content:""; position:absolute; left:0; top:22%; bottom:22%; width:3px;
+  border-radius:0 3px 3px 0; background:#00ff88; box-shadow:0 0 8px rgba(0,255,136,.8);}
+/* 内容区标题装饰 + 卡片间距 */
+.content-head{font-size:14px; color:var(--green);}
+.content-head:before{content:""; width:3px; height:15px; border-radius:2px;
+  background:linear-gradient(180deg,#00ff88,#00a856); box-shadow:0 0 8px rgba(0,255,136,.5);}
+#app .list{gap:11px;}
+/* 条目卡片：标题 / 分组标签 / 按钮区更精致 */
+.content .item{padding:15px 17px 15px 21px; border-radius:12px;}
+.content .item .title{font-size:15px; letter-spacing:.3px;}
+.content .item .grp{border-radius:9px; padding:2px 10px; background:rgba(54,224,255,.1);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.08);}
+.content .item .uid{font-size:12px; color:#7fa58e;}
+.content .item .ops{gap:7px;}
+.content .item .ops .iconbtn{border-radius:8px; padding:7px 11px; font-size:12px;}
+/* 空状态 */
+.empty{font-size:13px; letter-spacing:1px;}
+
+/* ===== 解锁转场：数据解码 ===== */
+.unlock-fx{
+  position:fixed;inset:0;z-index:9999;display:none;align-items:center;justify-content:center;
+  background:radial-gradient(ellipse at 50% 45%,#0c2015 0%,#040806 72%);opacity:0;
+}
+.unlock-fx.show{display:flex}
+.ufx-inner{display:flex;flex-direction:column;align-items:center;gap:14px}
+.ufx-grid{
+  width:min(430px,82vw);height:200px;display:grid;grid-template-columns:repeat(19,1fr);
+  grid-auto-rows:20px;overflow:hidden;
+  -webkit-mask-image:linear-gradient(180deg,transparent,#000 18%,#000 82%,transparent);
+  mask-image:linear-gradient(180deg,transparent,#000 18%,#000 82%,transparent);
+}
+.ufx-grid span{
+  font:12px/20px Consolas,"Courier New",monospace;color:#22573a;text-align:center;
+  transition:color .09s,opacity .22s;
+}
+.ufx-track{width:min(430px,82vw);height:4px;border-radius:3px;background:#13251b;overflow:hidden}
+.ufx-bar{height:100%;width:0;background:linear-gradient(90deg,#15803d,#4ade80);box-shadow:0 0 14px rgba(74,222,128,.7)}
+.ufx-text{
+  font:12px Consolas,"Courier New",monospace;color:#4ade80;letter-spacing:3px;
+  text-shadow:0 0 12px rgba(74,222,128,.55);
+}
 </style>
 </head>
 <body>
+
+<!-- 解锁转场层：数据解码 -->
+<div id="unlockFx" class="unlock-fx" aria-hidden="true">
+  <div class="ufx-inner">
+    <div class="ufx-grid" id="ufxGrid"></div>
+    <div class="ufx-track"><div class="ufx-bar" id="ufxBar"></div></div>
+    <div class="ufx-text" id="ufxText">DECRYPTING 0%</div>
+  </div>
+</div>
 
 <!-- 解锁屏 -->
 <div id="unlock" class="wrap center">
@@ -372,6 +478,7 @@
         <div class="meta" id="statLine">// 已解锁 · 0 条记录</div>
       </div>
     </div>
+    <div class="search"><input id="search" placeholder="搜索 标题 / 账号 / 网址 / 备注 ..."></div>
     <div class="actions">
       <button class="btn" id="addBtn">＋ 新增</button>
       <button class="btn ghost" id="migrateBtn" title="导出 / 一键导入完整数据库，用于换电脑迁移">💽 数据库迁移</button>
@@ -381,14 +488,17 @@
     </div>
   </div>
 
-  <div class="toolbar">
-    <div class="search"><input id="search" placeholder="搜索 标题 / 账号 / 网址 / 备注 ..."></div>
-    <span class="tag" id="dirtyTag"></span>
-    <div class="groupbar" id="groupBar"></div>
+  <div class="mainlayout">
+    <aside class="sidebar">
+      <div class="side-title">分组 GROUPS</div>
+      <div class="groupbar" id="groupBar"></div>
+    </aside>
+    <section class="content">
+      <div class="content-head"><span id="listTitle">全部条目</span><span class="tag" id="dirtyTag"></span></div>
+      <div class="list" id="list"></div>
+      <div class="empty" id="emptyState" style="display:none;">// 暂无记录，点击「＋ 新增」开始</div>
+    </section>
   </div>
-
-  <div class="list" id="list"></div>
-  <div class="empty" id="emptyState" style="display:none;">// 暂无记录，点击「＋ 新增」开始</div>
 
   <!-- 云同步设置弹窗 -->
   <div id="syncModal" class="modal-bg">
@@ -664,6 +774,7 @@ function pwStrength(pw){
 
 /* ============ 解锁 / 创建 ============ */
 async function unlockOrCreate(){
+  if(unlockFxBusy) return;
   const pw = $("master").value;
   if(pw.length < 4){ $("unlockWarn").style.display="block"; $("unlockWarn").textContent="主密码至少 4 位。"; return; }
   $("unlockWarn").style.display="none";
@@ -672,7 +783,7 @@ async function unlockOrCreate(){
   masterKey = await deriveKey(pw, salt, 250000);
   masterPass = pw;
   entries = []; dirty = false;
-  enterApp();
+  await enterApp();
   loadAutoSave(pw);
   initSync();
   toast("保险库已创建 / 解锁");
@@ -691,10 +802,70 @@ async function openVaultFile(file){
     }
     masterKey = key; kdfMeta = data.kdf; entries = loaded; dirty=false; masterPass = pw;
     await restoreGroupOrder(data, key, true);   // 用文件里保存的分组顺序
-    enterApp(); autoPersist(); toast("已打开保险库："+loaded.length+" 条记录");
+    await enterApp(); autoPersist(); toast("已打开保险库："+loaded.length+" 条记录");
   }catch(e){ alert("打开失败："+e.message); }
 }
-function enterApp(){ $("unlock").style.display="none"; $("app").style.display="block"; render(); }
+/* ===== 解锁转场：数据解码（约 1.2 秒，密文逐格解码 → 进度 100% → ACCESS GRANTED） ===== */
+let unlockFxBusy = false;
+const unlockDelay = ms => new Promise(r=>setTimeout(r,ms));
+async function playUnlockFx(){
+  if(unlockFxBusy) return;
+  unlockFxBusy = true;
+  const layer=$("unlockFx"), grid=$("ufxGrid"), bar=$("ufxBar"), text=$("ufxText");
+  const chars="ABCDEF0123456789#@$%";
+  let html="";
+  for(let i=0;i<190;i++) html += "<span>"+chars[Math.floor(Math.random()*chars.length)]+"</span>";
+  grid.innerHTML = html;
+  bar.style.width="0%";
+  text.textContent="DECRYPTING 0%";
+  text.style.color="#4ade80";
+  layer.style.transition="opacity .13s ease";
+  layer.style.opacity="0";
+  layer.classList.add("show");
+  void layer.offsetHeight;
+  layer.style.opacity="1";
+  await unlockDelay(130);
+  try{
+    const cells = Array.prototype.slice.call(grid.children);
+    cells.forEach((c,i)=>{
+      setTimeout(()=>{
+        c.style.color="#4ade80";
+        c.style.textShadow="0 0 9px rgba(74,222,128,.8)";
+        setTimeout(()=>{ c.style.opacity="0"; }, 80);
+      }, i*3.2);
+    });
+    const t0 = performance.now();
+    await new Promise(resolve=>{
+      function tick(){
+        const p = Math.min(100, Math.round((performance.now()-t0)/760*100));
+        bar.style.width = p+"%";
+        text.textContent = "DECRYPTING "+p+"%";
+        if(p<100) requestAnimationFrame(tick); else resolve();
+      }
+      tick();
+    });
+    text.textContent="ACCESS GRANTED";
+    await unlockDelay(150);
+    layer.style.transition="opacity .28s ease";
+    layer.style.opacity="0";
+    await unlockDelay(280);
+  }finally{
+    layer.classList.remove("show");
+    layer.style.opacity="";
+    layer.style.transition="";
+    unlockFxBusy=false;
+  }
+}
+async function enterApp(){
+  await playUnlockFx();
+  $("unlock").style.display="none";
+  $("app").style.display="block";
+  render();
+  $("app").animate(
+    [{opacity:0,transform:"scale(.96)"},{opacity:1,transform:"scale(1)"}],
+    {duration:300,easing:"cubic-bezier(.2,.8,.2,1)"}
+  );
+}
 
 /* ============ 保存 ============ */
 async function buildPayload(){
@@ -802,6 +973,7 @@ function render(){
     return [e.title,e.username,e.url,e.note,e.group,e.host].some(v=>(v||"").toLowerCase().includes(q));
   });
   $("emptyState").style.display = filtered.length? "none":"block";
+  $("listTitle").textContent = (gf || "全部条目") + " · " + filtered.length;
   for(const e of filtered){
     const isRdp = e.conn==="rdp", isTerm = (e.conn==="ssh"||e.conn==="telnet"), isRemote = isRdp||isTerm;
     const connLabel = isRdp ? "RDP" : (e.conn==="telnet" ? "TELNET" : (e.conn==="ssh" ? "SSH" : ""));
