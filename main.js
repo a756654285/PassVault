@@ -4,6 +4,10 @@ const path = require('path');
 const fs = require('fs');
 const cp = require('child_process');
 
+// 软件内增量更新（检查/下载/校验/替换，白名单保护，不接触任何密码数据）
+const updater = require('./updater.js');
+updater.register();
+
 /* 数据目录：绿色版优先放软件同级的「数据库」文件夹，便于备份/迁移；
    装到 Program Files 等无写权限位置时自动回退到 %APPDATA%\PassVault\数据库。
    不写死任何盘符、用户名或机器专属路径。*/
@@ -254,6 +258,8 @@ ipcMain.handle('get-default-sync', () => ({ server: defaultSyncServer() }));
 function buildAutofillScript(user, pass) {
   const u = JSON.stringify(String(user || ''));
   const p = JSON.stringify(String(pass || ''));
+  // 登录框常由前端延迟渲染（用户点"登录"后才出现），因此注入一次 MutationObserver
+  // 持续监听，出现密码框即填入；同时兼容非标准 type 的自定义密码输入控件。
   return `(function(){
     function visible(el){ try{ var s=getComputedStyle(el);
       return s.display!=='none' && s.visibility!=='hidden' && el.getClientRects().length>0; }catch(e){ return true; } }
@@ -267,25 +273,70 @@ function buildAutofillScript(user, pass) {
       try{
         el.dispatchEvent(new Event('input',{bubbles:true}));
         el.dispatchEvent(new Event('change',{bubbles:true}));
+        el.dispatchEvent(new KeyboardEvent('keyup',{bubbles:true, key:'Enter'}));
       }catch(e){}
       return true;
     }
-    var pwList = Array.prototype.slice.call(document.querySelectorAll('input[type=password]')).filter(visible);
-    if(!pwList.length) return {ok:false, reason:'no-password-field'};
-    var pw = pwList[0];
-    if(pw.value && pw.value.length) return {ok:true, reason:'already-filled'};
-    var scope = pw.form || document;
-    var all = Array.prototype.slice.call(scope.querySelectorAll('input')).filter(visible).filter(function(x){
-      return x!==pw && x.type!=='password' && x.type!=='hidden' && x.type!=='submit' &&
-             x.type!=='button' && x.type!=='checkbox' && x.type!=='radio';
-    });
-    var nameRe = /user|account|login|email|mail|phone|tel|username|zhanghao/i;
-    var acc = all.filter(function(x){ return nameRe.test([x.name,x.id,x.placeholder,x.autocomplete].join(' ')); })[0];
-    if(!acc) acc = all.filter(function(x){ return /^(text|email|tel)$/.test(x.type); })[0];
-    if(!acc) acc = all[0];
-    var filledUser = acc ? setValue(acc, ${u}) : false;
-    var filledPass = setValue(pw, ${p});
-    return {ok:filledPass, filledUser:filledUser};
+    function query(sel){
+      try{ return Array.prototype.slice.call(document.querySelectorAll(sel)).filter(visible); }catch(e){ return []; }
+    }
+    function findPass(){
+      var sels=['input[type=password]','input[autocomplete~="current-password"]',
+                'input[name*="pass" i]','input[id*="pass" i]',
+                'input[placeholder*="密码"]','input[placeholder*="password" i]'];
+      for(var i=0;i<sels.length;i++){ var l=query(sels[i]); if(l.length) return l[0]; }
+      var cands=query('input[type=text],input:not([type])').filter(function(x){
+        return /pass|pwd|密码/i.test([x.name,x.id,x.placeholder,x.className].join(' '));
+      });
+      return cands[0] || null;
+    }
+    function findAcc(pw){
+      var scope = pw.form || (pw.closest ? pw.closest('form') : null) || document;
+      var re=/user|account|login|email|mail|phone|tel|username|zhanghao|用户名|账号|手机号|邮箱/i;
+      function pick(root){
+        var all=query('input').filter(function(x){
+          return x!==pw && x.type!=='password' && x.type!=='hidden' && x.type!=='submit' &&
+                 x.type!=='button' && x.type!=='checkbox' && x.type!=='radio';
+        });
+        var a=all.filter(function(x){ return re.test([x.name,x.id,x.placeholder,x.autocomplete,x.className].join(' ')); })[0];
+        if(a) return a;
+        a=all.filter(function(x){ return /^(text|email|tel)$/.test(x.type); })[0];
+        return a || all[0] || null;
+      }
+      var acc=pick(scope);
+      if(!acc && scope!==document) acc=pick(document);
+      if(!acc){
+        var inputs=query('input').filter(function(x){ return /^(text|email|tel)$/.test(x.type); });
+        for(var j=inputs.length-1;j>=0;j--){ if(inputs[j].compareDocumentPosition(pw)&4){ acc=inputs[j]; break; } }
+      }
+      return acc;
+    }
+    function attempt(){
+      var pw=findPass();
+      if(!pw) return {ok:false, reason:'no-password-field'};
+      if(pw.value && pw.value.length) return {ok:true, reason:'already-filled'};
+      var acc=findAcc(pw);
+      var fu=acc ? setValue(acc, ${u}) : false;
+      var fp=setValue(pw, ${p});
+      try{
+        if(fp && window.__pvAutoObserver){
+          window.__pvAutoObserver.disconnect(); window.__pvAutoObserver=null;
+          document.title='✅ 已自动填入 · 请自行点击登录';
+        }
+      }catch(e){}
+      return {ok:fp, filledUser:fu, reason:fp?'filled':'fill-failed'};
+    }
+    var r=attempt();
+    if(r.ok) return r;
+    if(!window.__pvAutoObserver && typeof MutationObserver!=='undefined'){
+      window.__pvAutoObserver=new MutationObserver(function(){ attempt(); });
+      try{
+        window.__pvAutoObserver.observe(document.documentElement||document,
+          {childList:true,subtree:true,attributes:true,attributeFilter:['type','class','style','placeholder']});
+        setTimeout(function(){ try{ if(window.__pvAutoObserver){ window.__pvAutoObserver.disconnect(); window.__pvAutoObserver=null; } }catch(e){} }, 300000);
+      }catch(e){}
+    }
+    return r;
   })()`;
 }
 
@@ -337,11 +388,15 @@ ipcMain.handle('autofill-login', async (e, opt) => {
           if (win.isDestroyed()) return;
           await fillAll();
           round++;
-          if (round < 4) setTimeout(doRound, 900);   // 兼容 SPA/延迟渲染的登录页
+          if (round < 6) setTimeout(doRound, 800);   // 兼容 SPA/延迟渲染的登录页（页面内还有 MutationObserver 持续监听）
         };
         doRound();
       }, 400);
     });
+    // 伪装 UA 为新版 Chrome：部分网银/企业登录页检测 Electron 标识会拒绝加载并提示"浏览器版本过低"
+    try {
+      win.webContents.setUserAgent('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36');
+    } catch (err) {}
     win.loadURL(url);
     return { ok:true };
   } catch (err) {
