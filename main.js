@@ -161,21 +161,43 @@ ipcMain.handle('open-terminal', (e, cmd) => {
  * 说明：SSH/Telnet 协议不允许在命令行传入密码（安全限制），
  *       故由用户在终端里手动输入密码——与 SecureCRT 行为一致。
  */
-const SECURECRT_CANDIDATES = [
-  'SecureCRT.exe',
-  'C:\\Program Files\\VanDyke Software\\SecureCRT\\SecureCRT.exe',
-  'C:\\Program Files (x86)\\VanDyke Software\\SecureCRT\\SecureCRT.exe',
-  'D:\\Program Files\\VanDyke Software\\SecureCRT\\SecureCRT.exe',
-  'C:\\Program Files\\VanDyke Software\\Clients\\SecureCRT.exe'
-];
+// 查找 SecureCRT：全部动态获取，不写死任何盘符/默认安装路径（避免公开仓库暴露本机路径）
 function findSecureCRT(){
-  for (const c of SECURECRT_CANDIDATES) {
-    try { if (fs.existsSync(c)) return c; } catch (e) {}
-  }
+  // 1) PATH 环境变量中查找
   try {
     const p = cp.execSync('where SecureCRT.exe', { windowsHide: true }).toString().trim().split(/\r?\n/)[0];
     if (p && fs.existsSync(p)) return p;
   } catch (e) {}
+  // 2) 注册表：卸载信息中的 InstallLocation / DisplayIcon（覆盖任意盘符的安装）
+  const regKeys = [
+    'HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall',
+    'HKLM\\SOFTWARE\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\Uninstall',
+    'HKCU\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall'
+  ];
+  for (const hive of regKeys) {
+    let subs = [];
+    try {
+      subs = cp.execSync('reg query "'+hive+'"', { windowsHide: true }).toString().split(/\r?\n/)
+        .map(s=>s.trim()).filter(s=>s.startsWith('HKEY_'));
+    } catch (e) { continue; }
+    for (const sub of subs) {
+      let props = '';
+      try { props = cp.execSync('reg query "'+sub+'"', { windowsHide: true }).toString(); }
+      catch (e) { continue; }
+      // 仅处理显示名含 SecureCRT 的卸载项
+      if (!/SecureCRT/i.test(props)) continue;
+      const vals = [];
+      const mLoc = props.match(/InstallLocation\s+REG_SZ\s+(.+)/i);
+      const mIcon = props.match(/DisplayIcon\s+REG_SZ\s+(.+)/i);
+      if (mLoc) vals.push(mLoc[1].trim());
+      if (mIcon) vals.push(mIcon[1].trim().replace(/,.*$/, '').replace(/^"|"$/g, ''));
+      for (const v of vals) {
+        const exe = path.join(v, 'SecureCRT.exe');
+        if (v && fs.existsSync(exe)) return exe;
+        if (v && fs.existsSync(v) && /\.exe$/i.test(v)) return v;
+      }
+    }
+  }
   return '';
 }
 function splitHostPort2(host, defPort){
