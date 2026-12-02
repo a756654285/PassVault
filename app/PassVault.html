@@ -618,7 +618,6 @@
       <div class="field">
         <label>🔒 设置文件打开密码（对方打开文件时需输入此密码才能看到内容）</label>
         <input id="shareFilePass" type="password" placeholder="设置一个分享密码" autocomplete="new-password">
-        <input id="shareFilePass2" type="password" placeholder="再次输入确认密码" autocomplete="new-password" style="margin-top:8px;">
         <div class="tag" id="shareFilePassHint" style="display:none;color:var(--red);margin-top:4px;"></div>
         <div style="color:var(--muted);font-size:12px;margin-top:4px;line-height:1.6;">
           密码由你设置，请通过另一个渠道告知对方；忘了密码谁都打不开该文件。<br>
@@ -628,10 +627,9 @@
       <div class="field">
         <label>⏳ 有效期（从对方首次打开起算，到期后无法查看）</label>
         <select id="shareExpire">
-          <option value="1">1 天</option>
+          <option value="1" selected>1 天（默认）</option>
           <option value="3">3 天</option>
-          <option value="7" selected>7 天（默认）</option>
-          <option value="30">30 天</option>
+          <option value="7">7 天</option>
           <option value="0">永久有效</option>
         </select>
       </div>
@@ -1278,7 +1276,7 @@ async function loadAutoSave(pw){
 }
 
 /* ============ 分享（明文可读文件） ============ */
-function shareEntryText(){
+function shareEntryText(maskPassword){
   const e=sharingEntry||{};
   const L=[], V=[];
   L.push("条目名称"); V.push(e.title||"(未填写)");
@@ -1294,7 +1292,7 @@ function shareEntryText(){
     L.push("主机地址"); V.push(e.host||"(未填写)");
   }
   L.push("账号");     V.push(e.username||"(未填写)");
-  L.push("密码");     V.push(e.password||"(未填写)");
+  L.push("密码");     V.push(maskPassword && e.password ? "••••••••（生成文件中为明文密码）" : (e.password||"(未填写)"));
   L.push("备注");     V.push(e.note||"(无)");
   let w=0; for(const x of L){ if(x.length>w) w=x.length; }
   const pad=s=>s+"\u3000".repeat(Math.max(0,w-s.length));
@@ -1312,7 +1310,7 @@ function shareEntryText(){
     ""
   ].join("\r\n");
 }
-function buildShare(){ $("shareOut").textContent=shareEntryText(); }
+function buildShare(){ $("shareOut").textContent=shareEntryText(true); }
 function setShareEnabled(on){
   for(const id of ["shareCopy","shareDownloadEnc"]){
     $(id).disabled=!on;
@@ -1722,7 +1720,6 @@ async function genEncryptedShare(){
   const hint=$("shareFilePassHint");
   const pw=$("shareFilePass").value;
   if(!pw){ hint.style.display="block"; hint.textContent="请设置文件打开密码"; $("shareFilePass").focus(); return; }
-  if(pw!==$("shareFilePass2").value){ hint.style.display="block"; hint.textContent="两次输入的密码不一致"; $("shareFilePass2").focus(); return; }
   hint.style.display="none"; hint.textContent="";
   try{
     const plain = shareFileText();
@@ -1850,8 +1847,8 @@ if(!isExpired()){ \$("pw").focus(); }
 <\/script></body></html>`;
 }
 $("shareDownloadEnc").addEventListener("click", ()=>{ if($("shareDownloadEnc").disabled) return; genEncryptedShare(); });
-$("shareFilePass2").addEventListener("keydown", e=>{ if(e.key==="Enter" && !$("shareDownloadEnc").disabled) genEncryptedShare(); });
-function closeShareModal(){ $("shareModal").classList.remove("show"); $("shareStep1").style.display="block"; $("shareStep2").style.display="none"; $("sharePass").value=""; $("sharePassHint").style.display="none"; $("sharePassHint").textContent=""; $("shareFilePass").value=""; $("shareFilePass2").value=""; $("shareFilePassHint").style.display="none"; $("shareFilePassHint").textContent=""; setShareEnabled(false); }
+$("shareFilePass").addEventListener("keydown", e=>{ if(e.key==="Enter" && !$("shareDownloadEnc").disabled) genEncryptedShare(); });
+function closeShareModal(){ $("shareModal").classList.remove("show"); $("shareStep1").style.display="block"; $("shareStep2").style.display="none"; $("sharePass").value=""; $("sharePassHint").style.display="none"; $("sharePassHint").textContent=""; $("shareFilePass").value=""; $("shareFilePassHint").style.display="none"; $("shareFilePassHint").textContent=""; setShareEnabled(false); }
 $("shareClose").addEventListener("click", closeShareModal);
 setShareEnabled(false);   // 初始禁用分享按钮，需先输入主密码确认
 
