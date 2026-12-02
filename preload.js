@@ -34,5 +34,10 @@ contextBridge.exposeInMainWorld('__pv', {
   getDefaultSync: () => ipcRenderer.invoke('get-default-sync'),
   // 关闭窗口询问：主进程点 X 时通知页面显示主题化弹窗（0最小化托盘/1退出/2取消）
   onCloseAsk: (cb) => ipcRenderer.on('close-ask', () => cb()),
-  closeChoice: (choice) => ipcRenderer.invoke('close-choice', choice)
+  closeChoice: (choice) => ipcRenderer.invoke('close-choice', choice),
+  // 软件内增量更新
+  updateInfo:   () => ipcRenderer.invoke('update-info'),
+  updateCheck:  () => ipcRenderer.invoke('update-check'),
+  updateDownload: () => ipcRenderer.invoke('update-download'),
+  updateApply:  () => ipcRenderer.invoke('update-apply')
 });
