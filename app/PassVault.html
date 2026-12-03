@@ -863,6 +863,8 @@ async function enterApp(){
     [{opacity:0,transform:"scale(.96)"},{opacity:1,transform:"scale(1)"}],
     {duration:300,easing:"cubic-bezier(.2,.8,.2,1)"}
   );
+  // 启动后自动检查更新（静默，失败不打扰；有新版本才弹窗）
+  try{ if(window.__pvAutoUpdateCheck) window.__pvAutoUpdateCheck(); }catch(e){}
 }
 
 /* ============ 保存 ============ */
@@ -1455,35 +1457,71 @@ $("migrateBtn").addEventListener("click", openMigrateModal);
 (function(){
   const btn=$("updateBtn"), modal=$("updateModal"), info=$("updInfo"),
         notes=$("updNotes"), action=$("updAction"), site=$("updSite"),
-        close=$("updClose"), pwWrap=$("updProgressWrap"), pw=$("updProgress"), pwText=$("updProgressText");
-  let latest=null, releasePage='https://github.com/a756654285/PassVault/releases', busy=false;
+        close=$("updClose"), pwWrap=$("updProgressWrap"), pw=$("updProgress"), pwText=$("updProgressText"),
+        titleEl=modal.querySelector("h3");
+  let latest=null, releasePage='https://github.com/a756654285/PassVault/releases', busy=false, checking=false;
   const hasApi=()=> window.__pv && window.__pv.updateCheck;
-
-  btn.addEventListener("click", async ()=>{
-    modal.classList.add("show");
-    info.style.color=""; info.textContent="正在检查更新…";
-    notes.style.display="none"; action.style.display="none"; site.style.display="none";
-    pwWrap.style.display="none"; pw.style.width="0%"; pwText.textContent="";
-    if(!hasApi()){ info.style.color="var(--red)"; info.textContent="当前环境不支持自动更新（请用桌面版软件打开）"; return; }
+  const NOTIFY_KEY="passvault.updateNotified";
+  function notifiedVersion(){ try{ return localStorage.getItem(NOTIFY_KEY)||""; }catch(e){ return ""; } }
+  function markNotified(v){ try{ localStorage.setItem(NOTIFY_KEY, String(v)); }catch(e){} }
+  // 详细信息按行逐条显示（version.json 的 notes 每行一条）
+  function fmtNotes(t){
+    return String(t||"").split(/\r?\n/).map(s=>s.trim()).filter(Boolean)
+      .map(s=> /^[•*\-\d]/.test(s)? s : "• "+s).join("\n");
+  }
+  // silent=true：启动后台检查——只在发现新版本且同版本未提示过时弹窗；失败/无更新一律静默
+  async function runCheck(silent){
+    if(checking || busy) return;
+    checking=true;
+    if(!silent){
+      modal.classList.add("show");
+      if(titleEl) titleEl.textContent="⬆ 检查更新";
+      info.style.color=""; info.textContent="正在检查更新…";
+      notes.style.display="none"; action.style.display="none"; site.style.display="none";
+      pwWrap.style.display="none"; pw.style.width="0%"; pwText.textContent="";
+    }
+    if(!hasApi()){
+      if(!silent){ info.style.color="var(--red)"; info.textContent="当前环境不支持自动更新（请用桌面版软件打开）"; }
+      checking=false; return;
+    }
     try{
       const meta=await window.__pv.updateInfo();
       if(meta && meta.releasePage) releasePage=meta.releasePage;
       const r=await window.__pv.updateCheck();
-      if(!r.ok){ info.style.color="var(--red)"; info.textContent="检查失败："+(r.msg||"网络不可用，请稍后重试"); site.style.display="inline-block"; return; }
+      if(!r.ok){
+        if(!silent){ info.style.color="var(--red)"; info.textContent="检查失败："+(r.msg||"网络不可用，请稍后重试"); site.style.display="inline-block"; }
+        return;
+      }
       latest=r;
       if(r.hasUpdate){
+        if(silent){
+          if(notifiedVersion()===String(r.latest)) return;   // 同版本只自动提示一次
+          markNotified(r.latest);
+        }
+        modal.classList.add("show");
+        if(titleEl) titleEl.textContent="🆕 发现新版本 v"+r.latest;
         info.style.color="var(--green)";
         info.textContent="发现新版本：v"+r.latest+"（当前 v"+r.local+"）"+(r.date?" · "+r.date:"");
-        if(r.notes){ notes.textContent=r.notes; notes.style.display="block"; }
+        if(r.notes){ notes.textContent="本次更新内容：\n"+fmtNotes(r.notes); notes.style.display="block"; }
+        else notes.style.display="none";
         action.style.display="inline-block"; action.textContent="立即更新";
         pwText.textContent="将只下载变化的 "+r.count+" 个程序文件，你的密码库不会被修改。";
-      }else{
+        site.style.display="inline-block";
+      }else if(!silent){
+        modal.classList.add("show");
+        if(titleEl) titleEl.textContent="⬆ 检查更新";
         info.style.color="var(--green-dim)";
         info.textContent="已是最新版本（v"+r.local+"），无需更新。";
+        site.style.display="inline-block";
       }
-      site.style.display="inline-block";
-    }catch(e){ info.style.color="var(--red)"; info.textContent="检查失败："+String(e&&e.message||e); site.style.display="inline-block"; }
-  });
+    }catch(e){
+      if(!silent){ info.style.color="var(--red)"; info.textContent="检查失败："+String(e&&e.message||e); site.style.display="inline-block"; }
+    }finally{ checking=false; }
+  }
+
+  btn.addEventListener("click", ()=>runCheck(false));
+  // 供 enterApp() 在解锁进主界面后触发：延迟避开解锁转场，后台静默检查
+  window.__pvAutoUpdateCheck=()=>{ setTimeout(()=>runCheck(true), 1600); };
 
   close.addEventListener("click", ()=>{ if(busy) return; modal.classList.remove("show"); });
   site.addEventListener("click", ()=>{ if(window.__pv) window.__pv.openExternal(releasePage); });
