@@ -375,6 +375,73 @@
   font:12px Consolas,"Courier New",monospace;color:#4ade80;letter-spacing:3px;
   text-shadow:0 0 12px rgba(74,222,128,.55);
 }
+
+/* ===== 拖拽反馈增强：拖动中 + 插入位置指示线（竖排按 Y 轴、横排按 X 轴） ===== */
+.gtab.can-drag:hover .handle{opacity:1; color:var(--cyan);}
+/* 原位拖动项：保持半透明淡影，避免与浏览器原生拖拽影像叠加成「重影」；
+   真正的位置提示交给下方的发光插入线，不靠高亮原项。 */
+.gtab.dragging{
+  opacity:.32 !important;
+  border:1px dashed rgba(54,224,255,.7) !important;
+  background:rgba(54,224,255,.06) !important;
+  box-shadow:none !important;
+}
+.gtab.dragging .handle,.gtab.dragging .cnt{opacity:1 !important;}
+/* 自定义拖拽影像：跟随鼠标的是清晰小标签，不再是整个卡片的半透明快照 */
+.pv-drag-ghost{
+  position:fixed; top:-1000px; left:-1000px; z-index:99999;
+  display:inline-flex; align-items:center; gap:7px; white-space:nowrap;
+  padding:9px 14px; border-radius:10px; font:13px Consolas,"Microsoft YaHei",monospace;
+  color:#04160c; font-weight:bold; background:linear-gradient(180deg,#67e8ff,#22b8e6);
+  border:1px solid #a5f3fc; box-shadow:0 0 22px rgba(54,224,255,.75),0 8px 20px rgba(0,0,0,.5);
+}
+.pv-drag-ghost:before{content:"⠿"; font-size:15px;}
+/* 清掉原来的 3px 细线；目标项整块明显高亮 */
+.gtab.drop-before,.gtab.drop-after,
+.sidebar .gtab.drop-before,.sidebar .gtab.drop-after{
+  box-shadow:0 0 0 2px var(--cyan), 0 0 18px rgba(54,224,255,.5) !important;
+  background:rgba(54,224,255,.16) !important;
+  border-color:var(--cyan) !important;
+}
+/* 竖排：落点箭头 ▼/▲（20px 缩小版，带发光+浮动，不遮挡文字） */
+.groupbar.vdrag .gtab.drop-before::after,
+.groupbar.vdrag .gtab.drop-after::after{
+  position:absolute; left:50%; font-size:20px; line-height:1; font-weight:bold;
+  color:var(--cyan); text-shadow:0 0 6px var(--cyan),0 0 16px rgba(54,224,255,.8);
+  pointer-events:none; z-index:5;
+}
+.groupbar.vdrag .gtab.drop-before::after{content:"▼"; top:-16px; animation:pvDropArrowDown .8s ease-in-out infinite;}
+.groupbar.vdrag .gtab.drop-after::after{content:"▲"; bottom:-16px; animation:pvDropArrowUp .8s ease-in-out infinite;}
+@keyframes pvDropArrowDown{
+  0%,100%{transform:translateX(-50%) translateY(0);}
+  50%{transform:translateX(-50%) translateY(4px);}
+}
+@keyframes pvDropArrowUp{
+  0%,100%{transform:translateX(-50%) translateY(0);}
+  50%{transform:translateX(-50%) translateY(-4px);}
+}
+/* 横排：落点箭头 ▶/◀ */
+.groupbar.hdrag .gtab.drop-before::after,
+.groupbar.hdrag .gtab.drop-after::after{
+  position:absolute; top:50%; font-size:20px; line-height:1; font-weight:bold;
+  color:var(--cyan); text-shadow:0 0 6px var(--cyan),0 0 16px rgba(54,224,255,.8);
+  pointer-events:none; z-index:5;
+}
+.groupbar.hdrag .gtab.drop-before::after{content:"▶"; left:-17px; animation:pvDropArrowRight .8s ease-in-out infinite;}
+.groupbar.hdrag .gtab.drop-after::after{content:"◀"; right:-17px; animation:pvDropArrowLeft .8s ease-in-out infinite;}
+@keyframes pvDropArrowRight{
+  0%,100%{transform:translateY(-50%) translateX(0);}
+  50%{transform:translateY(-50%) translateX(4px);}
+}
+@keyframes pvDropArrowLeft{
+  0%,100%{transform:translateY(-50%) translateX(0);}
+  50%{transform:translateY(-50%) translateX(-4px);}
+}
+/* 条目卡片同样用淡影，避免与原生拖拽影像重叠 */
+.item.dragging{
+  opacity:.32 !important; border:1px dashed rgba(54,224,255,.7) !important;
+  box-shadow:none !important;
+}
 </style>
 </head>
 <body>
@@ -724,6 +791,7 @@ let entries = [];            // 内存中的明文条目
 let activeGroup = "";       // 当前选中的分组栏目，"" = 全部分组
 let groupOrder = [];        // 分组栏目自定义顺序（本地持久化，不涉及加密数据）
 let dragGroup = "";         // 当前正在拖动的分组
+let dragGhostEl = null;     // 自定义拖拽影像元素（拖动结束后移除）
 let suppressTabClick = false;
 let dragId = "";            // 当前正在拖动的条目 id
 let suppressItemClick = false;
@@ -1571,15 +1639,28 @@ function clearDropMarks(all){
     if(all) x.classList.remove("dragging");
     delete x.dataset.dropPos;
   });
+  if(all && dragGhostEl){ try{ dragGhostEl.remove(); }catch(_){} dragGhostEl=null; }
 }
 groupBarEl.addEventListener("dragstart", e=>{
   const b=e.target.closest(".gtab.can-drag"); if(!b) return;
   dragGroup=b.getAttribute("data-group");
   if(!dragGroup) return;
   clearDropMarks(true);
+  // 记录当前布局方向：侧栏竖排用 Y 轴判断插入点，横排用 X 轴
+  const vertical = getComputedStyle(groupBarEl).flexDirection === "column";
+  groupBarEl.classList.remove("vdrag","hdrag");
+  groupBarEl.classList.add(vertical?"vdrag":"hdrag");
   b.classList.add("dragging");
   e.dataTransfer.effectAllowed="move";
   try{ e.dataTransfer.setData("text/plain", dragGroup); }catch(_){}
+  // 自定义拖拽影像：清晰的小标签，取代整卡片半透明快照（避免与目标项文字重叠）
+  try{
+    dragGhostEl=document.createElement("div");
+    dragGhostEl.className="pv-drag-ghost";
+    dragGhostEl.textContent=b.textContent.replace(/\d+$/,"").trim() || dragGroup;
+    document.body.appendChild(dragGhostEl);
+    e.dataTransfer.setDragImage(dragGhostEl, 14, 18);
+  }catch(_){}
 });
 groupBarEl.addEventListener("dragover", e=>{
   if(!dragGroup) return;
@@ -1591,7 +1672,8 @@ groupBarEl.addEventListener("dragover", e=>{
   clearDropMarks();
   if(target===dragGroup) return;                  // 拖到自己身上：不显示插入线
   const r=b.getBoundingClientRect();
-  const after=(e.clientX-r.left)>r.width/2;
+  const vertical = groupBarEl.classList.contains("vdrag");
+  const after = vertical ? (e.clientY-r.top)>r.height/2 : (e.clientX-r.left)>r.width/2;
   b.classList.add(after?"drop-after":"drop-before");
   b.dataset.dropPos=after?"after":"before";
 });
@@ -1612,10 +1694,10 @@ groupBarEl.addEventListener("drop", e=>{
   groupOrder=arr;
   saveGroupOrder();
   dragGroup=""; suppressTabClick=true;
-  clearDropMarks(true); render();
+  clearDropMarks(true); groupBarEl.classList.remove("vdrag","hdrag"); render();
   setTimeout(()=>{ suppressTabClick=false; }, 100);
 });
-groupBarEl.addEventListener("dragend", ()=>{ dragGroup=""; clearDropMarks(true); });
+groupBarEl.addEventListener("dragend", ()=>{ dragGroup=""; clearDropMarks(true); groupBarEl.classList.remove("vdrag","hdrag"); });
 
 /* ===== 条目拖拽排序（顺序随 entries 数组写入本机备份 / .vault / 云端） ===== */
 const listEl = $("list");
