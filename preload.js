@@ -17,6 +17,11 @@ contextBridge.exposeInMainWorld('__pv', {
   readAutoSave: () => ipcRenderer.invoke('autosave-read'),
   // 清除自动备份
   clearAutoSave: () => ipcRenderer.invoke('autosave-clear'),
+  // 手机扫码同步：启动/更新/查询/关闭临时局域网密文服务
+  startPhoneSync: (text) => ipcRenderer.invoke('phone-sync-start', text),
+  updatePhoneSync: (text) => ipcRenderer.invoke('phone-sync-update', text),
+  phoneSyncStatus: () => ipcRenderer.invoke('phone-sync-status'),
+  stopPhoneSync: () => ipcRenderer.invoke('phone-sync-stop'),
   // 用系统默认浏览器打开网址（URL 由主进程校验：仅允许 http/https）
   openExternal: (url) => ipcRenderer.invoke('open-external', url),
   // 自动登录：在隔离的受控窗口中打开网页并填入账号密码（凭据仅在进程内存中传递，不落盘）

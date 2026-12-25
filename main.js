@@ -3,6 +3,9 @@ const { app, BrowserWindow, ipcMain, shell, Menu, Tray } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const cp = require('child_process');
+const http = require('http');
+const os = require('os');
+const crypto = require('crypto');
 
 // 软件内增量更新（检查/下载/校验/替换，白名单保护，不接触任何密码数据）
 const updater = require('./updater.js');
@@ -249,6 +252,137 @@ function autosavePath() { return path.join(autosaveDir(), 'autosave.vault'); }
 ipcMain.handle('autosave-write', (e, text) => { try { fs.writeFileSync(autosavePath(), text); } catch (e) {} });
 ipcMain.handle('autosave-read', () => { try { return fs.readFileSync(autosavePath(), 'utf8'); } catch (e) { return null; } });
 ipcMain.handle('autosave-clear', () => { try { fs.unlinkSync(autosavePath()); } catch (e) {} });
+
+/* ================= 手机扫码同步：临时局域网密文服务 =================
+ * 只提供当前保险库的加密 .vault JSON；主密码和明文从不进入主进程。
+ * 服务默认 10 分钟后关闭，仅允许 RFC1918 / 链路本地地址访问，不写日志、不落盘。
+ */
+const PHONE_SYNC_TTL = 10 * 60 * 1000;
+const phoneSync = { server:null, timer:null, payload:'', url:'', token:'', expiresAt:0, count:0 };
+
+function normalizeIp(ip){
+  return String(ip || '').replace(/^::ffff:/i, '').split('%')[0];
+}
+function isPrivateIpv4(ip){
+  const s = normalizeIp(ip);
+  const m = s.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
+  if (!m) return false;
+  const p = m.slice(1).map(Number);
+  if (p.some(n => n < 0 || n > 255)) return false;
+  if (p[0] === 10) return true;
+  if (p[0] === 192 && p[1] === 168) return true;
+  if (p[0] === 172 && p[1] >= 16 && p[1] <= 31) return true;
+  if (p[0] === 169 && p[1] === 254) return true;
+  return false;
+}
+function lanIpv4Addresses(){
+  const list = [];
+  const ifs = os.networkInterfaces();
+  for (const name of Object.keys(ifs || {})) {
+    for (const it of (ifs[name] || [])) {
+      if (it && it.family === 'IPv4' && !it.internal && isPrivateIpv4(it.address)) list.push(it.address);
+    }
+  }
+  // 优先家庭路由器最常见的 192.168 网段，减少虚拟网卡抢到首选地址的情况。
+  return list.sort((a, b) => {
+    const rank = ip => ip.startsWith('192.168.') ? 0 : (ip.startsWith('10.') ? 1 : 2);
+    return rank(a) - rank(b);
+  });
+}
+function stopPhoneSync(){
+  if (phoneSync.timer) { clearTimeout(phoneSync.timer); phoneSync.timer = null; }
+  if (phoneSync.server) {
+    try { phoneSync.server.close(); } catch (e) {}
+    phoneSync.server = null;
+  }
+  phoneSync.payload = '';
+  phoneSync.url = '';
+  phoneSync.token = '';
+  phoneSync.expiresAt = 0;
+  phoneSync.count = 0;
+}
+function phoneSyncStatus(){
+  return {
+    ok: !!phoneSync.server,
+    active: !!phoneSync.server,
+    url: phoneSync.url,
+    expiresAt: phoneSync.expiresAt,
+    count: phoneSync.count
+  };
+}
+function validateSyncPayload(text){
+  let data;
+  try { data = JSON.parse(String(text || '')); } catch (e) { throw new Error('同步数据格式错误'); }
+  if (!data || data.app !== 'PassVault' || !data.kdf || !Array.isArray(data.entries))
+    throw new Error('不是有效的 PassVault 加密备份');
+  if (Buffer.byteLength(String(text), 'utf8') > 32 * 1024 * 1024)
+    throw new Error('保险库数据过大，暂不支持扫码同步');
+  return data;
+}
+function startPhoneSync(text){
+  stopPhoneSync();
+  let data;
+  try { data = validateSyncPayload(text); }
+  catch (e) { return { ok:false, active:false, error:e.message }; }
+  const ips = lanIpv4Addresses();
+  if (!ips.length) return { ok:false, active:false, error:'未找到可用的局域网 IPv4 地址，请确认电脑已连接 Wi-Fi 或网线' };
+
+  const token = crypto.randomBytes(18).toString('base64url');
+  const ip = ips[0];
+  const payload = String(text);
+  const server = http.createServer((req, res) => {
+    const remote = normalizeIp(req.socket && req.socket.remoteAddress);
+    if (!isPrivateIpv4(remote)) {
+      res.writeHead(403, { 'Cache-Control':'no-store' });
+      res.end('Forbidden');
+      return;
+    }
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    if (req.method === 'OPTIONS') { res.writeHead(204); res.end(); return; }
+    let pathname = '';
+    try { pathname = new URL(req.url || '/', 'http://localhost').pathname; } catch (e) {}
+    if (req.method !== 'GET' || pathname !== ('/s/' + token)) {
+      res.writeHead(404, { 'Content-Type':'text/plain; charset=utf-8' });
+      res.end('Not Found');
+      return;
+    }
+    res.writeHead(200, { 'Content-Type':'application/json; charset=utf-8' });
+    res.end(payload);
+  });
+  server.on('error', () => { stopPhoneSync(); });
+  server.listen(0, '0.0.0.0', () => {
+    const port = server.address().port;
+    phoneSync.server = server;
+    phoneSync.payload = payload;
+    phoneSync.token = token;
+    phoneSync.url = 'http://' + ip + ':' + port + '/s/' + token;
+    phoneSync.expiresAt = Date.now() + PHONE_SYNC_TTL;
+    phoneSync.count = data.entries.length;
+    phoneSync.timer = setTimeout(() => stopPhoneSync(), PHONE_SYNC_TTL);
+  });
+  // 等监听完成后再返回，避免页面拿到空 URL。
+  return new Promise(resolve => {
+    server.once('listening', () => resolve(phoneSyncStatus()));
+    server.once('error', () => resolve({ ok:false, active:false, error:'同步服务启动失败，请检查 Windows 防火墙设置' }));
+  });
+}
+function updatePhoneSyncPayload(text){
+  if (!phoneSync.server) return false;
+  try {
+    const data = validateSyncPayload(text);
+    phoneSync.payload = String(text);
+    phoneSync.count = data.entries.length;
+    return true;
+  } catch (e) { return false; }
+}
+ipcMain.handle('phone-sync-start', (e, text) => startPhoneSync(text));
+ipcMain.handle('phone-sync-update', (e, text) => updatePhoneSyncPayload(text));
+ipcMain.handle('phone-sync-stop', () => { stopPhoneSync(); return true; });
+ipcMain.handle('phone-sync-status', () => phoneSyncStatus());
 
 // 云同步配置（服务器地址 / 用户名 / token / 版本 / 忽略证书）本地持久化
 function syncConfigPath() { return path.join(autosaveDir(), 'sync.json'); }
@@ -525,5 +659,6 @@ app.on('window-all-closed', () => {
 // 真正退出时销毁托盘图标，避免系统托盘残留
 app.on('before-quit', () => {
   isQuitting = true;
+  stopPhoneSync();
   if (tray) { try { tray.destroy(); } catch (e) {} tray = null; }
 });

@@ -1,23 +1,23 @@
 {
-  "version": "1.1.6",
-  "date": "2026-11-28",
-  "notes": "全新视觉界面、分组3D立体图标、修复按钮悬停闪烁",
-  "baseUrl": "https://raw.githubusercontent.com/a756654285/PassVault/main/updates/1.1.6",
+  "version": "1.1.7",
+  "date": "2026-12-25",
+  "notes": "扫码同步电脑端、界面与性能修复",
+  "baseUrl": "https://raw.githubusercontent.com/a756654285/PassVault/main/updates/1.1.7",
   "baseUrls": [
-    "https://raw.githubusercontent.com/a756654285/PassVault/main/updates/1.1.6",
-    "https://cdn.jsdelivr.net/gh/a756654285/PassVault@main/updates/1.1.6"
+    "https://raw.githubusercontent.com/a756654285/PassVault/main/updates/1.1.7",
+    "https://cdn.jsdelivr.net/gh/a756654285/PassVault@main/updates/1.1.7"
   ],
   "releasePage": "https://github.com/a756654285/PassVault/releases",
   "files": [
     {
       "path": "main.js",
-      "sha256": "6c8551b08a71d61c5cc6b518fe203ed7216a048cd10539cdaa734b0d7252d069",
-      "size": 20931
+      "sha256": "83c469d983bf1f14bdae3f455d2aa9a28b82e8b99b00343ffedeab1fb1f38e9d",
+      "size": 29801
     },
     {
       "path": "preload.js",
-      "sha256": "4b3d71f3625a1010a396abe2b6ca9905f09a39f60b74b783dd7d7205f2ab0329",
-      "size": 2636
+      "sha256": "0463bd03e1693afe4851edb5f1214630bc90df6f34ef70a0c4bae87535bf579b",
+      "size": 2995
     },
     {
       "path": "updater.js",
@@ -26,12 +26,12 @@
     },
     {
       "path": "app/PassVault.html",
-      "sha256": "edbc0d64a6fb1390afd607d8c2c8a586486ef6e325b3909d6bec30fd5ea0e774",
-      "size": 99390
+      "sha256": "75d8680a0fcfda69754e73aa028c0a6bfdc102c2b78c2bd2ffc03ffb47716239",
+      "size": 181350
     },
     {
       "path": "package.json",
-      "sha256": "5fe7d0ca78603e24a332b32ac5d3c0ce72be57b50966c81a701281efac481412",
+      "sha256": "990c823cc5867f86e6a127485993de7d3649619b10cbee1aa3f562c927e8e5bb",
       "size": 700
     }
   ]
